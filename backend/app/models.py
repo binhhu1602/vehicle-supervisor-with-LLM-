@@ -72,6 +72,22 @@ class CameraRoi(Base):
     camera: Mapped[Camera] = relationship(back_populates="rois")
 
 
+class Location(Base):
+    """A monitored intersection shown on the map. Runs/cameras are linked through `camera_id`."""
+
+    __tablename__ = "locations"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("loc"))
+    name: Mapped[str] = mapped_column(String(100))
+    address: Mapped[str] = mapped_column(String(255), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    scenario: Mapped[str] = mapped_column(String(8))  # SUMO network that models this intersection
+    camera_id: Mapped[str | None] = mapped_column(ForeignKey("cameras.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    camera: Mapped[Camera | None] = relationship()
+
+
 class Run(Base):
     __tablename__ = "runs"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("run"))

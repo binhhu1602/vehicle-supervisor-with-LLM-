@@ -7,14 +7,20 @@ import { useAuth } from "../auth/AuthContext";
 import { Card, Empty, ErrorText, Field, StatusBadge } from "../components/ui";
 import { CONTROLLER_LABEL, OBS_LABEL, formatDate, formatSimTime } from "../utils/format";
 
-function NewRunForm({ onCreated }: { onCreated: (run: RunOut) => void }) {
+/** Reads `?scenario=&camera=` (set by the map page's "Tạo lần chạy tại đây"). */
+export function prefillFromParams(params: URLSearchParams): Pick<RunCreate, "scenario" | "camera_id"> {
+  const scenario = params.get("scenario");
+  return { scenario: scenario === "3way" ? "3way" : "4way", camera_id: params.get("camera") || null };
+}
+
+function NewRunForm({ onCreated, prefill }: { onCreated: (run: RunOut) => void; prefill: Pick<RunCreate, "scenario" | "camera_id"> }) {
   const health = useQuery({ queryKey: ["health"], queryFn: () => get<Health>("/health") });
   const scenarios = useQuery({ queryKey: ["scenarios"], queryFn: () => get<ScenarioOut[]>("/scenarios") });
   const profiles = useQuery({ queryKey: ["llm-profiles"], queryFn: () => get<LLMProfileOut[]>("/llm-profiles") });
   const cameras = useQuery({ queryKey: ["cameras"], queryFn: () => get<CameraOut[]>("/cameras") });
   const [form, setForm] = useState<RunCreate>({
-    scenario: "4way", event_config: "", controller: "llm", observation_source: "detector",
-    llm_profile_id: null, camera_id: null, num_seconds: 600, use_gui: false, fixtime_green_seconds: 20,
+    scenario: prefill.scenario, event_config: "", controller: "llm", observation_source: "detector",
+    llm_profile_id: null, camera_id: prefill.camera_id, num_seconds: 600, use_gui: false, fixtime_green_seconds: 20,
   });
   const set = <K extends keyof RunCreate>(key: K, value: RunCreate[K]) => setForm((f) => ({ ...f, [key]: value }));
   const scenario = scenarios.data?.find((s) => s.name === form.scenario);
@@ -139,7 +145,7 @@ export default function RunsPage() {
       </div>
       {showForm && (
         <Card title="Lần chạy mới">
-          <NewRunForm onCreated={(run) => { queryClient.invalidateQueries({ queryKey: ["runs"] }); navigate(`/?run=${run.id}`); }} />
+          <NewRunForm prefill={prefillFromParams(params)} onCreated={(run) => { queryClient.invalidateQueries({ queryKey: ["runs"] }); navigate(`/?run=${run.id}`); }} />
         </Card>
       )}
       <Card title={`Danh sách (${runs.data?.total ?? 0})`} actions={

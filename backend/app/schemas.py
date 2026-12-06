@@ -168,6 +168,44 @@ class CameraObservation(BaseModel):
     movements: dict[str, dict[str, Any]]
 
 
+# ---- locations (map) -------------------------------------------------------------
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
+
+
+class LocationBase(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=100)]
+    address: Annotated[str, Field(max_length=255)] = ""
+    description: Annotated[str, Field(max_length=2000)] = ""
+    latitude: Latitude
+    longitude: Longitude
+    scenario: Scenario = "4way"
+    camera_id: str | None = None
+
+
+class LocationCreate(LocationBase):
+    pass
+
+
+class LocationUpdate(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    address: Annotated[str, Field(max_length=255)] | None = None
+    description: Annotated[str, Field(max_length=2000)] | None = None
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+    scenario: Scenario | None = None
+    camera_id: str | None = Field(None, description='Omit to keep, null or "" to unlink the camera')
+
+
+class LocationOut(ORM, LocationBase):
+    id: str
+    created_at: datetime
+    camera_name: str | None = None
+    camera_running: bool = Field(False, description="The linked camera pipeline is producing frames")
+    active_run_id: str | None = Field(None, description="The active run uses this location's camera")
+    active_run_status: RunStatus | None = None
+
+
 # ---- scenarios / events ---------------------------------------------------------------
 class EventFileInfo(BaseModel):
     name: str

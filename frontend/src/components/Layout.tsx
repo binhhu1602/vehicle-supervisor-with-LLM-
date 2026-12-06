@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { get } from "../api/client";
 import type { Health, Role } from "../api/types";
@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 
 const NAV: { to: string; label: string; roles?: Role[] }[] = [
   { to: "/", label: "Giám sát trực tiếp" },
+  { to: "/map", label: "Bản đồ" },
   { to: "/runs", label: "Lần chạy" },
   { to: "/compare", label: "So sánh" },
   { to: "/cameras", label: "Camera" },
@@ -19,6 +20,7 @@ const ROLE_LABEL: Record<Role, string> = { admin: "Quản trị", operator: "V�
 export default function Layout() {
   const { user, logout, can } = useAuth();
   const navigate = useNavigate();
+  const fullBleed = useLocation().pathname === "/map"; // the map fills the whole content area
   const health = useQuery({ queryKey: ["health"], queryFn: () => get<Health>("/health"), refetchInterval: 5000 });
   const items = NAV.filter((item) => !item.roles || can(...item.roles));
   return (
@@ -60,7 +62,7 @@ export default function Layout() {
             <option value="logout">Đăng xuất ({user?.username})</option>
           </select>
         </header>
-        <main className="mx-auto w-full max-w-[1500px] flex-1 p-4 md:p-6">
+        <main className={fullBleed ? "w-full flex-1" : "mx-auto w-full max-w-[1500px] flex-1 p-4 md:p-6"}>
           <Outlet />
         </main>
       </div>

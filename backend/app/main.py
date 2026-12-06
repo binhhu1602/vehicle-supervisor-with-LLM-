@@ -18,7 +18,7 @@ from loguru import logger
 from sqlalchemy import select
 
 from backend.app import __version__
-from backend.app.api import auth, cameras, llm_profiles, runs, scenarios, users, ws
+from backend.app.api import auth, cameras, llm_profiles, locations, runs, scenarios, users, ws
 from backend.app.config import Settings, load_dotenv
 from backend.app.db import make_session_factory
 from backend.app.deps import AppContext
@@ -114,7 +114,7 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for module in (auth, users, llm_profiles, cameras, scenarios, runs):
+    for module in (auth, users, llm_profiles, cameras, locations, scenarios, runs):
         app.include_router(module.router, prefix="/api")
     app.include_router(ws.router)
 
