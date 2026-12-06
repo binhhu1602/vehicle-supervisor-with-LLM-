@@ -1,0 +1,56 @@
+@startuml use_case
+title SmartLight Control Center - Sơ đồ use case
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Người xem\n(Viewer)" as Viewer
+actor "Người vận hành\n(Operator)" as Operator
+actor "Quản trị\n(Admin)" as Admin
+actor "Dịch vụ LLM" as LLM <<system>>
+actor "SUMO" as SUMO <<system>>
+actor "Camera" as Cam <<system>>
+
+Operator --|> Viewer
+Admin --|> Operator
+
+rectangle "SmartLight Control Center" {
+  usecase "UC01 Đăng nhập / đăng xuất" as UC01
+  usecase "UC02 Quản lý người dùng & phân quyền" as UC02
+  usecase "UC03 Quản lý cấu hình LLM" as UC03
+  usecase "UC04 Quản lý camera & vẽ ROI" as UC04
+  usecase "UC05 Quản lý kịch bản sự kiện" as UC05
+  usecase "UC06 Tạo & bắt đầu lần chạy" as UC06
+  usecase "UC07 Tạm dừng / tiếp tục / dừng" as UC07
+  usecase "UC08 Giám sát trực tiếp" as UC08
+  usecase "UC09 Can thiệp thủ công (ép pha)" as UC09
+  usecase "UC10 Xem lịch sử & phát lại" as UC10
+  usecase "UC11 So sánh & xuất báo cáo" as UC11
+  usecase "Kiểm tra kết nối LLM" as UC03b
+  usecase "Xem trước camera" as UC04b
+}
+
+Viewer --> UC01
+Viewer --> UC08
+Viewer --> UC10
+Viewer --> UC11
+Operator --> UC05
+Operator --> UC06
+Operator --> UC07
+Operator --> UC09
+Operator --> UC04b
+Admin --> UC02
+Admin --> UC03
+Admin --> UC04
+
+UC03 <.. UC03b : <<extend>>
+UC04 <.. UC04b : <<extend>>
+UC06 ..> UC08 : <<include>>
+UC09 ..> UC08 : <<extend>>
+
+UC06 -- SUMO
+UC06 -- LLM
+UC04b -- Cam
+UC08 -- Cam
+UC03b -- LLM
+@enduml

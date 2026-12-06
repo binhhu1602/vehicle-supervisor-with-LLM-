@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartlight.local/contracts/ws_messages.schema.json",
+  "title": "SmartLight WebSocket messages (/ws/runs/{run_id})",
+  "description": "Every server message is an envelope {type, run_id, ts, data}. Source of truth: README_DOAN.md section 5. Change only through A0.",
+  "oneOf": [
+    {"$ref": "#/$defs/RunStatusMessage"},
+    {"$ref": "#/$defs/RunStaticMessage"},
+    {"$ref": "#/$defs/StepStateMessage"},
+    {"$ref": "#/$defs/StepDecisionMessage"},
+    {"$ref": "#/$defs/EventAlertMessage"},
+    {"$ref": "#/$defs/RunSummaryMessage"},
+    {"$ref": "#/$defs/PongMessage"}
+  ],
+  "$defs": {
+    "Envelope": {
+      "type": "object",
+      "required": ["type", "run_id", "ts", "data"],
+      "properties": {
+        "type": {"type": "string"},
+        "run_id": {"type": "string"},
+        "ts": {"type": "string", "description": "ISO 8601 UTC"},
+        "data": {"type": "object"}
+      }
+    },
+    "MovementId": {"type": "string", "pattern": "^-?[A-Za-z0-9_]+--[lsr]$"},
+    "NullableNumber": {"type": ["number", "null"]},
+    "RunStatus": {"enum": ["queued", "running", "paused", "stopping", "finished", "stopped", "failed"]},
+
+    "RunStatusMessage": {
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {
+        "properties": {
+          "type": {"const": "run.status"},
+          "data": {
+            "type": "object", "required": ["status", "error"],
+            "properties": {"status": {"$ref": "#/$defs/RunStatus"}, "error": {"type": ["string", "null"]}}
+          }
+        }
+      }]
+    },
+
+    "RunStatic": {
+      "type": "object",
+      "required": ["scenario", "controller", "observation_source", "phase_count", "phase_movements", "movements", "layout"],
+      "properties": {
+        "scenario": {"enum": ["3way", "4way"]},
+        "controller": {"enum": ["llm", "maxpressure", "fixtime", "manual"]},
+        "observation_source": {"enum": ["detector", "camera", "fused"]},
+        "phase_count": {"type": "integer", "minimum": 1},
+        "phase_movements": {"type": "object", "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/MovementId"}}},
+        "permissive_movements": {"type": "object", "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/MovementId"}}},
+        "movements": {"type": "array", "items": {"$ref": "#/$defs/MovementId"}},
+        "layout": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["direction", "number_of_lanes", "lane_ids"],
+            "properties": {
+              "direction": {"type": ["string", "null"]},
+              "number_of_lanes": {"type": ["integer", "null"]},
+              "lane_ids": {"type": "array", "items": {"type": "string"}},
+              "connection": {"type": ["array", "null"]}
+            }
+          }
+        },
+        "control_constraints": {"type": "object"},
+        "mock": {"type": "boolean"}
+      }
+    },
+    "RunStaticMessage": {
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {
+        "properties": {"type": {"const": "run.static"}, "data": {"$ref": "#/$defs/RunStatic"}}
+      }]
+    },
+
+    "CameraObservation": {
+      "type": "object",
+      "required": ["status", "movements"],
+      "properties": {
+        "camera_id": {"type": ["string", "null"]},
+        "captured_at": {"type": ["string", "null"]},
+        "status": {"enum": ["ok", "degraded", "offline"]},
+        "fps": {"type": ["number", "null"]},
+        "total_detections": {"type": ["integer", "null"]},
+        "error": {"type": ["string", "null"]},
+        "movements": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["vehicle_count", "occupancy_est"],
+            "properties": {
+              "vehicle_count": {"type": "integer", "minimum": 0},
+              "occupancy_est": {"type": "number", "minimum": 0, "maximum": 100},
+              "classes": {"type": "object", "additionalProperties": {"type": "integer"}}
+            }
+          }
+        }
+      }
+    },
+    "IntersectionState": {
+      "type": "object",
+      "required": ["sim_time", "current_phase_id", "occupancy", "occupancy_source", "detector_state", "emergency_vehicles", "accidents", "blocked_movements", "camera"],
+      "properties": {
+        "sim_time": {"type": "number"},
+        "current_phase_id": {"type": ["integer", "null"]},
+        "occupancy": {"type": "object", "additionalProperties": {"$ref": "#/$defs/NullableNumber"}},
+        "occupancy_source": {"enum": ["detector", "camera"]},
+        "detector_state": {"type": "object", "additionalProperties": {"enum": ["Work", "Not Work"]}},
+        "emergency_vehicles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "movement_id", "distance_to_junction_m", "serving_phases"],
+            "properties": {
+              "id": {"type": "string"},
+              "vehicle_type": {"type": ["string", "null"]},
+              "movement_id": {"type": ["string", "null"]},
+              "distance_to_junction_m": {"type": ["number", "null"]},
+              "speed_mps": {"type": ["number", "null"]},
+              "waiting_time_s": {"type": ["number", "null"]},
+              "serving_phases": {"type": "array", "items": {"type": "integer"}},
+              "eligible_phases": {"type": "array", "items": {"type": "integer"}},
+              "priority": {"type": "integer"}
+            }
+          }
+        },
+        "accidents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "edge_id", "lane_id", "lane_index", "inserted", "affected_movements"],
+            "properties": {
+              "id": {"type": "string"},
+              "edge_id": {"type": "string"},
+              "lane_id": {"type": "string"},
+              "lane_index": {"type": "integer"},
+              "type": {"type": "string"},
+              "inserted": {"type": "boolean"},
+              "affected_movements": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "blocked_movements": {"type": "array", "items": {"type": "string"}},
+        "camera": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/CameraObservation"}]}
+      }
+    },
+    "StepStateMessage": {
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {
+        "properties": {"type": {"const": "step.state"}, "data": {"$ref": "#/$defs/IntersectionState"}}
+      }]
+    },
+
+    "Decision": {
+      "type": "object",
+      "required": ["step", "sim_time", "phase_id", "source", "explanation", "mp_phase_id", "matches_mp", "tool_calls", "llm_latency_ms", "override"],
+      "properties": {
+        "step": {"type": "integer", "minimum": 0},
+        "sim_time": {"type": "number"},
+        "phase_id": {"type": "integer", "minimum": 0},
+        "source": {"enum": ["llm", "traditional_fallback", "maxpressure", "fixtime", "manual", "manual_override"]},
+        "explanation": {"type": "string"},
+        "mp_phase_id": {"type": ["integer", "null"]},
+        "matches_mp": {"type": ["boolean", "null"]},
+        "tool_calls": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["name", "success", "latency_ms"],
+            "properties": {"name": {"type": "string"}, "arguments": {"type": "object"}, "success": {"type": "boolean"}, "latency_ms": {"type": "number"}}
+          }
+        },
+        "llm_latency_ms": {"type": "number"},
+        "decision_latency_ms": {"type": "number"},
+        "override": {
+          "oneOf": [{"type": "null"}, {
+            "type": "object", "required": ["user_id", "remaining_steps"],
+            "properties": {"user_id": {"type": "string"}, "remaining_steps": {"type": "integer", "minimum": 0}}
+          }]
+        }
+      }
+    },
+    "StepDecisionMessage": {
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {
+        "properties": {"type": {"const": "step.decision"}, "data": {"$ref": "#/$defs/Decision"}}
+      }]
+    },
+
+    "EventAlertMessage": {
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {
+        "properties": {
+          "type": {"const": "event.alert"},
+          "data": {
+            "type": "object", "required": ["level", "code", "message"],
+            "properties": {
+              "level": {"enum": ["info", "warning", "error"]},
+              "code": {"enum": ["LLM_FALLBACK", "CAMERA_OFFLINE", "EMERGENCY_APPROACHING", "ACCIDENT", "SENSOR_FAILURE", "OVERRIDE"]},
+              "message": {"type": "string"},
+              "details": {"type": "object"}
+            }
+          }
+        }
+      }]
+    },
+
+    "RunSummary": {
+      "type": "object",
+      "required": ["run_id", "status", "final_sim_time", "steps", "llm_decisions", "fallbacks", "overrides", "tripinfo_path", "error", "metrics"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "status": {"enum": ["finished", "stopped", "failed"]},
+        "final_sim_time": {"type": "number"},
+        "steps": {"type": "integer"},
+        "llm_decisions": {"type": "integer"},
+        "fallbacks": {"type": "integer"},
+        "overrides": {"type": "integer"},
+        "tripinfo_path": {"type": ["string", "null"]},
+        "error": {"type": ["string", "null"]},
+        "termination_reason": {"type": ["string", "null"]},
+        "metrics": {"type": "object", "description": "analyze_tsc_results.summarize_tripinfo output ({all, regular, special, ...}) or {} when unavailable"}
+      }
+    },
+    "RunSummaryMessage": {
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {
+        "properties": {"type": {"const": "run.summary"}, "data": {"$ref": "#/$defs/RunSummary"}}
+      }]
+    },
+
+    "PongMessage": {
+      "type": "object", "required": ["type"],
+      "properties": {"type": {"const": "pong"}}
+    }
+  }
+}

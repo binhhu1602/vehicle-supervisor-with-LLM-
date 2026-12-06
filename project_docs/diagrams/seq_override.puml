@@ -1,0 +1,30 @@
+@startuml seq_override
+title UC09 - Can thiệp thủ công (ép pha)
+actor Operator
+participant "React SPA" as UI
+participant "POST /api/runs/{id}/override" as API
+participant RunManager as RM
+participant "SessionControl" as CTRL
+participant "SimulationSession\n(worker thread)" as SS
+database SQLite as DB
+
+Operator -> UI : chọn pha + số bước giữ, bấm "Ép pha"
+UI -> API : {phase_id, hold_steps}
+API -> RM : override(run_id, phase, hold, user)
+RM -> RM : run đang chạy? phase_id < phase_count?
+alt không hợp lệ
+  RM --> API : 409 RUN_NOT_ACTIVE / 400 INVALID_PHASE
+  API --> UI : lỗi
+else hợp lệ
+  RM -> CTRL : override_phase() (có khóa)
+  RM -> UI : event.alert OVERRIDE (qua WebSocket)
+  API -> DB : INSERT OverrideLog(user, phase, hold)
+  API --> UI : 201
+end
+loop hold_steps bước tiếp theo
+  SS -> CTRL : take_override()
+  CTRL --> SS : {phase_id, remaining_steps}
+  SS -> SS : bỏ qua controller, source = manual_override
+end
+note over SS : DELETE /override -> clear_override():\ncontroller tiếp tục quyết định ngay bước sau
+@enduml

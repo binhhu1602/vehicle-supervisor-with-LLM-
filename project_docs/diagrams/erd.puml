@@ -1,0 +1,90 @@
+@startuml erd
+title SmartLight - Sơ đồ thực thể liên kết (SQLite)
+hide circle
+skinparam linetype ortho
+
+entity users {
+  * id : varchar(32) <<PK>>
+  --
+  * username : varchar(64) <<unique>>
+  * password_hash : varchar
+  * role : admin | operator | viewer
+  * is_active : bool
+  * created_at : datetime
+}
+
+entity llm_profiles {
+  * id : varchar(32) <<PK>>
+  --
+  * name, model, base_url
+  * api_key_encrypted : text (Fernet)
+  * api_key_hint : "…abcd"
+  temperature, max_iterations, max_tool_rounds
+  extra_body : json
+  created_by : FK users
+  created_at
+}
+
+entity cameras {
+  * id : varchar(32) <<PK>>
+  --
+  * name, source_type, uri, scenario
+  * detector : mock | custom
+  detector_options : json
+  target_fps, confidence, anchor
+  created_at
+}
+
+entity camera_rois {
+  * id : int <<PK>>
+  --
+  * camera_id : FK cameras (cascade)
+  * movement_id : "E0--s"
+  * polygon : json [[x,y],...] (0..1)
+}
+
+entity runs {
+  * id : varchar(32) <<PK>>
+  --
+  * scenario, event_config, controller, observation_source
+  llm_profile_id : FK llm_profiles (set null)
+  camera_id : FK cameras (set null)
+  num_seconds, use_gui, sim_mode
+  * status : queued..failed
+  created_by : FK users
+  created_at, started_at, finished_at
+  final_sim_time, steps
+  static_info : json
+  summary : json (RunSummary + metrics)
+  error : text
+}
+
+entity run_steps {
+  * id : int <<PK>>
+  --
+  * run_id : FK runs (cascade)
+  * step : int  (unique với run_id)
+  * sim_time, phase_id, source
+  explanation, mp_phase_id
+  state : json (IntersectionState)
+  * decision : json (Decision)
+}
+
+entity override_logs {
+  * id : int <<PK>>
+  --
+  * run_id : FK runs (cascade)
+  * user_id : FK users
+  phase_id : int (null = hủy)
+  hold_steps, created_at
+}
+
+users ||--o{ runs : tạo
+users ||--o{ llm_profiles : tạo
+users ||--o{ override_logs : thực hiện
+llm_profiles |o--o{ runs
+cameras |o--o{ runs
+cameras ||--o{ camera_rois
+runs ||--o{ run_steps
+runs ||--o{ override_logs
+@enduml

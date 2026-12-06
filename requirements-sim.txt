@@ -1,0 +1,7 @@
+# Real traffic simulation (SIM_MODE=real): SUMO binaries as Python wheels + TransSimHub.
+# After installing, set SUMO_HOME:
+#   python -c "import sumo; print(sumo.SUMO_HOME)"
+eclipse-sumo>=1.20
+libsumo>=1.20
+traci>=1.20
+tshub @ git+https://github.com/Traffic-Alpha/TransSimHub.git

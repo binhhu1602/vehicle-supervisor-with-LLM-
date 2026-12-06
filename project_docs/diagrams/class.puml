@@ -1,0 +1,151 @@
+@startuml class
+title SmartLight - Sơ đồ lớp (các lớp chính)
+skinparam classAttributeIconSize 0
+hide empty members
+
+package la_light.service {
+  class RunConfig <<dataclass>> {
+    run_id: str
+    scenario: str
+    event_config_path: str
+    controller: str
+    observation_source: str
+    llm: LLMSettings
+    num_seconds: int
+    camera_observation_provider: Callable
+    after_step_hook: Callable
+    validate()
+  }
+  class LLMSettings <<dataclass>> {
+    api_key, model, base_url
+    temperature, max_tool_rounds
+  }
+  class RunSummary <<dataclass>> {
+    status, final_sim_time, steps
+    llm_decisions, fallbacks, overrides
+    metrics: dict
+  }
+  class SessionControl {
+    pause() / resume() / stop()
+    override_phase(phase, hold, user)
+    take_override(): dict
+  }
+  class AlertTracker {
+    check(state): list[alert]
+  }
+  class SimulationSession {
+    run(): RunSummary
+    pause() / resume() / stop()
+    override_phase() / clear_override()
+  }
+  class MockSession {
+    run(): RunSummary
+  }
+  abstract class Controller {
+    delta_time: int
+    setup(env)
+    decide(ctx): DecisionResult
+  }
+  class LLMController
+  class MaxPressureController
+  class FixTimeController
+  class ManualController
+  class DecisionResult {
+    phase_id, source, explanation
+    mp_phase_id, tool_calls, api_calls
+  }
+  class CameraAwareToolsAdapter {
+    get_traffic_snapshot()
+    get_camera_observation()
+  }
+}
+
+package la_light.llm {
+  class TSCToolsAdapter
+  class SimplifiedReActAgent {
+    run(query): str
+  }
+}
+
+package vision {
+  class CameraConfig <<dataclass>>
+  class RoiConfig <<dataclass>> {
+    movement_id
+    polygon: list[(x,y)]
+  }
+  class Detection <<dataclass>> {
+    x1, y1, x2, y2, label, confidence
+  }
+  interface VehicleDetector {
+    detect(frame): list[Detection]
+  }
+  class MockDetector
+  class CustomDetector <<model của bạn>>
+  interface FrameSource {
+    read(): frame
+  }
+  class LaneCounter {
+    count(dets, w, h): CameraObservation
+  }
+  class CameraPipeline {
+    start() / stop()
+    latest_observation(): dict
+    latest_jpeg(): bytes
+  }
+}
+
+package backend.app {
+  class RunManager {
+    start(db, payload, user): Run
+    pause/resume/stop/override(run_id)
+    subscribe(run_id): Queue
+  }
+  class CameraService {
+    start(camera): CameraPipeline
+    stop(camera_id)
+  }
+  class User <<table>>
+  class LLMProfile <<table>>
+  class Camera <<table>>
+  class CameraRoi <<table>>
+  class Run <<table>>
+  class RunStep <<table>>
+  class OverrideLog <<table>>
+}
+
+RunConfig *-- LLMSettings
+SimulationSession --> RunConfig
+SimulationSession *-- SessionControl
+SimulationSession *-- AlertTracker
+SimulationSession --> Controller
+SimulationSession ..> RunSummary
+MockSession *-- SessionControl
+Controller <|-- LLMController
+Controller <|-- MaxPressureController
+Controller <|-- FixTimeController
+Controller <|-- ManualController
+Controller ..> DecisionResult
+LLMController --> SimplifiedReActAgent
+LLMController --> TSCToolsAdapter
+TSCToolsAdapter <|-- CameraAwareToolsAdapter
+
+CameraPipeline --> CameraConfig
+CameraConfig *-- RoiConfig
+CameraPipeline --> VehicleDetector
+CameraPipeline --> FrameSource
+CameraPipeline --> LaneCounter
+VehicleDetector <|.. MockDetector
+VehicleDetector <|.. CustomDetector
+VehicleDetector ..> Detection
+
+RunManager --> SimulationSession
+RunManager --> MockSession
+RunManager --> CameraService
+CameraService --> CameraPipeline
+Camera "1" *-- "*" CameraRoi
+Run "1" *-- "*" RunStep
+Run "1" *-- "*" OverrideLog
+Run --> LLMProfile
+Run --> Camera
+Run --> User
+@enduml

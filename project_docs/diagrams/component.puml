@@ -1,0 +1,64 @@
+@startuml component
+title SmartLight - Sơ đồ thành phần
+skinparam componentStyle rectangle
+
+node "Trình duyệt" {
+  [React SPA\n(frontend/)] as SPA
+}
+
+node "Máy chủ (1 tiến trình uvicorn)" {
+  package "backend/app" {
+    [API routers\nauth, users, llm_profiles,\ncameras, scenarios, runs] as API
+    [WebSocket /ws/runs/{id}] as WS
+    [RunManager] as RM
+    [CameraService] as CS
+    [ReportService] as RS
+    database "SQLite" as DB
+  }
+  package "la_light/service" {
+    [SimulationSession] as SS
+    [MockSession] as MS
+    [Controllers\nLLM / MP / FixTime / Manual] as CTRL
+    [CameraAwareToolsAdapter] as CAT
+  }
+  package "la_light (lõi có sẵn)" {
+    [env: TSHub + SUMO\n+ EventWrapper] as ENV
+    [llm: ReAct agent\n+ tools + prompts] as AG
+  }
+  package "vision" {
+    [CameraPipeline] as CP
+    [FrameSource\nvideo/rtsp/sumo/mock] as SRC
+    [VehicleDetector\nmock | custom (model của bạn)] as DET
+    [LaneCounter (ROI)] as LC
+  }
+}
+
+cloud "LLM API\n(OpenAI-compatible)" as LLMAPI
+node "SUMO" as SUMO
+node "Camera / video" as CAMHW
+
+SPA --> API : REST JSON + JWT
+SPA --> WS : WebSocket
+SPA --> CS : MJPEG / snapshot
+API --> RM
+API --> CS
+API --> RS
+API --> DB
+RM --> SS : worker thread
+RM --> MS : SIM_MODE=mock
+RM --> DB : lưu từng bước
+RM --> WS : phát sự kiện
+SS --> CTRL
+CTRL --> AG
+CTRL --> CAT
+CAT --> AG
+SS --> ENV
+ENV --> SUMO
+AG --> LLMAPI
+CS --> CP
+CP --> SRC
+CP --> DET
+CP --> LC
+SRC --> CAMHW
+SS ..> CP : latest_observation()
+@enduml

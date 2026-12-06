@@ -1,0 +1,29 @@
+@startuml seq_live_monitor
+title UC08 - Giám sát trực tiếp qua WebSocket
+actor Viewer
+participant "React SPA\n(useRunSocket)" as UI
+participant "WS /ws/runs/{id}" as WS
+participant RunManager as RM
+participant "SimulationSession\n(worker thread)" as SS
+participant "asyncio loop" as LOOP
+database SQLite as DB
+
+Viewer -> UI : mở trang Giám sát
+UI -> WS : connect ?token=JWT
+WS -> WS : xác thực token (sai -> đóng 4401)
+WS -> RM : subscribe(run_id) -> Queue
+WS -> RM : initial_messages(run)
+RM -> DB : bước cuối cùng
+WS --> UI : run.status, run.static, step.state, step.decision
+loop trong khi lần chạy hoạt động
+  SS -> RM : on_event(msg)  [luồng mô phỏng]
+  RM -> DB : lưu
+  RM -> LOOP : call_soon_threadsafe(fanout, msg)
+  LOOP -> WS : queue.put(msg)
+  WS --> UI : msg
+  UI -> UI : reducer cập nhật sơ đồ, biểu đồ,\nquyết định, cảnh báo
+end
+UI -> WS : {"type":"ping"} mỗi 25 s
+WS --> UI : {"type":"pong"}
+note over UI : mất kết nối -> tự kết nối lại\n(backoff, tối đa 10 s) cho đến khi run kết thúc
+@enduml

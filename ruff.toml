@@ -1,0 +1,7 @@
+line-length = 120
+target-version = "py310"
+include = ["la_light/service/**/*.py", "vision/**/*.py", "backend/**/*.py"]
+
+[lint]
+select = ["E", "F", "W", "B", "UP"]
+ignore = ["B008"]  # FastAPI Depends() in argument defaults is idiomatic
