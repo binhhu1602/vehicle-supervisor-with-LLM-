@@ -34,6 +34,8 @@ class ActiveRun:
     status: dict | None = None
     pending_state: dict | None = None
     steps: int = 0
+    owned_camera_id: str | None = None  # camera this run started (not a preview left running): stopped at the end
+    finished: bool = False  # set once the final status is stored; the thread may still be exiting
 
 
 def resolve_event_config(scenarios_dir: str, scenario: str, event_config: str) -> Path:
@@ -74,27 +76,36 @@ class RunManager:
         self.active: ActiveRun | None = None
         self.subscribers: dict[str, set[asyncio.Queue]] = {}
         self._lock = threading.RLock()
+        # Held for the whole of start(): request handlers run in a thread pool, so without it two
+        # concurrent POST /runs could both pass the "no active run" check.
+        self._start_lock = threading.Lock()
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self.loop = loop
 
     # ---- queries --------------------------------------------------------------
+    @staticmethod
+    def _is_live(active: ActiveRun | None) -> bool:
+        return bool(active and not active.finished and active.thread and active.thread.is_alive())
+
     @property
     def active_run_id(self) -> str | None:
         with self._lock:
-            if self.active and self.active.thread and self.active.thread.is_alive():
-                return self.active.run_id
-            return None
+            return self.active.run_id if self._is_live(self.active) else None
 
     def _require_active(self, run_id: str) -> ActiveRun:
         with self._lock:
             active = self.active
-        if active is None or active.run_id != run_id or not (active.thread and active.thread.is_alive()):
+        if active is None or active.run_id != run_id or not self._is_live(active):
             raise ApiError(409, "RUN_NOT_ACTIVE", f"Run {run_id} is not running")
         return active
 
     # ---- start ----------------------------------------------------------------
     def start(self, db: Session, payload: RunCreate, user: User) -> Run:
+        with self._start_lock:
+            return self._start(db, payload, user)
+
+    def _start(self, db: Session, payload: RunCreate, user: User) -> Run:
         if self.active_run_id:
             raise ApiError(
                 409, "RUN_ALREADY_ACTIVE", "Another run is active; stop it first", {"active_run_id": self.active_run_id}
@@ -131,13 +142,35 @@ class RunManager:
                     raise ApiError(
                         400, "SUMO_GUI_REQUIRED", "sumo_screenshot cameras need SIM_MODE=real and use_gui=true"
                     )
+        if payload.observation_source != "detector" and camera is None:
+            raise ApiError(400, "CAMERA_REQUIRED", f"observation_source {payload.observation_source!r} needs camera_id")
+        owned_camera_id = None
+        if camera is not None:
+            # A preview the user left running stays running after the run; a camera the run started is stopped.
+            owned_camera_id = None if self.cameras.is_running(camera.id) else camera.id
             pipeline = self.cameras.start(camera)
             provider = pipeline.latest_observation
             if camera.source_type == "sumo_screenshot":
                 hook = pipeline.source.capture  # type: ignore[attr-defined]
-        if payload.observation_source != "detector" and provider is None:
-            raise ApiError(400, "CAMERA_REQUIRED", f"observation_source {payload.observation_source!r} needs camera_id")
+        try:
+            return self._launch(db, payload, user, event_path, llm, provider, hook, owned_camera_id)
+        except BaseException:
+            if owned_camera_id:
+                self.cameras.stop(owned_camera_id)
+            raise
 
+    def _launch(
+        self,
+        db: Session,
+        payload: RunCreate,
+        user: User,
+        event_path: Path,
+        llm: LLMSettings | None,
+        provider: Callable[[], dict | None] | None,
+        hook: Callable[[Any], None] | None,
+        owned_camera_id: str | None,
+    ) -> Run:
+        """Create the Run row and start its worker thread (the camera, if any, is already running)."""
         run = Run(
             scenario=payload.scenario,
             event_config=display_path(event_path, self.settings.scenarios_dir),
@@ -169,7 +202,7 @@ class RunManager:
             camera_observation_provider=provider,
             after_step_hook=hook,
         )
-        active = ActiveRun(run_id=run.id, session=None)
+        active = ActiveRun(run_id=run.id, session=None, owned_camera_id=owned_camera_id)
         on_event = lambda msg: self._on_event(active, msg)  # noqa: E731
         try:
             active.session = self._build_session(config, on_event)
@@ -195,19 +228,49 @@ class RunManager:
         return SimulationSession(config, on_event)
 
     def _run_thread(self, active: ActiveRun) -> None:
+        # Cleanup happens BEFORE the run is recorded as final, so that once the API reports it
+        # finished, a new run can start at once and the old thread touches nothing shared.
         try:
             active.session.run()
         except Exception as exc:  # sessions report their own failures; this is a last resort
             logger.exception("Run {} crashed", active.run_id)
+            self._release_camera(active)
             self._finalize(active.run_id, "failed", f"{type(exc).__name__}: {exc}")
             self._broadcast(message("run.status", active.run_id, {"status": "failed", "error": str(exc)}))
+        finally:
+            self._release_camera(active)
+            self._ensure_final(active.run_id)
+            active.finished = True
+
+    def _release_camera(self, active: ActiveRun) -> None:
+        """Stop the camera this run started (once). Called only from the run's worker thread."""
+        camera_id, active.owned_camera_id = active.owned_camera_id, None
+        if camera_id:
+            try:
+                self.cameras.stop(camera_id)
+            except Exception:
+                logger.exception("Stopping camera {} after run {} failed", camera_id, active.run_id)
+
+    def _ensure_final(self, run_id: str) -> None:
+        """Safety net: the final status is written with run.summary; if that never arrived, mark the run failed."""
+        with self.session_factory() as db:
+            run = db.get(Run, run_id)
+            if run is not None and run.status not in FINAL_STATUSES:
+                run.status, run.error = "failed", run.error or "Run ended without a summary"
+                run.finished_at = run.finished_at or datetime.now(timezone.utc)
+                db.commit()
 
     # ---- events from the simulation thread ------------------------------------
     def _on_event(self, active: ActiveRun, msg: dict) -> None:
+        final = msg.get("type") == "run.summary"
+        if final:
+            self._release_camera(active)
         try:
             self._persist(active, msg)
         except Exception:
             logger.exception("Persisting {} for {} failed", msg.get("type"), active.run_id)
+        if final:  # the summary carries the final status: from here on the run no longer counts as active
+            active.finished = True
         self._broadcast(msg)
 
     def _persist(self, active: ActiveRun, msg: dict) -> None:
@@ -224,11 +287,12 @@ class RunManager:
                 run.static_info = data
             elif kind == "run.status":
                 active.status = data
+                if data["status"] in FINAL_STATUSES:
+                    # Sessions send the final run.status right before run.summary. Writing the final status
+                    # only with the summary means a client never sees "finished" without its summary.
+                    return
                 if data["status"] == "running" and run.started_at is None:
                     run.started_at = datetime.now(timezone.utc)
-                if data["status"] in FINAL_STATUSES:
-                    run.finished_at = datetime.now(timezone.utc)
-                    run.error = data.get("error")
                 run.status = data["status"]
             elif kind == "step.decision":
                 db.add(
@@ -253,6 +317,8 @@ class RunManager:
                 run.steps = data.get("steps", run.steps)
                 run.status = data.get("status", run.status)
                 run.error = data.get("error")
+                if run.status in FINAL_STATUSES and run.finished_at is None:
+                    run.finished_at = datetime.now(timezone.utc)
             else:
                 return
             db.commit()

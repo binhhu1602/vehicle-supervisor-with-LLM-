@@ -8,7 +8,6 @@
 > The original README ([README.md](README.md)) describes the LA-Light research core. Do not edit that file.
 
 **Status (2026-12-06):** the system runs end to end: backend, frontend, camera, LLM, real SUMO, and documentation. Remaining:
-- **T30:** plug the team's trained vehicle detector into [vision/custom_detector.py](vision/custom_detector.py) (see section 6).
 - **T46:** experiments with a real LLM (optional).
 
 Details are in [project_docs/handoff/](project_docs/handoff/).
@@ -401,7 +400,7 @@ Detailed status is in [project_docs/handoff/](project_docs/handoff/).
 | T24 | A3 | LLM configurations (encrypted keys), connection test, scenario and event API | Done |
 | T25 | A4 | Runs, Run detail and replay, LLM configuration, Users, Scenarios pages | Done |
 | T26 | A4 | Phase override, alerts | Done |
-| **T30** | **A2 (team)** | **Plug the trained vehicle detector into `vision/custom_detector.py`** | **Remaining** |
+| T30 | A2 (team) | Plug the trained vehicle detector into `vision/custom_detector.py` | Done |
 | T31 | A2 | Video, RTSP and SUMO sources; CameraPipeline | Done |
 | T32 | A2 | `occupancy_est` estimate | Done |
 | T33 | A1 | Camera input for the LLM (`camera`, `fused`, new tool) | Done |

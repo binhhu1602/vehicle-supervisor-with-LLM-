@@ -114,9 +114,9 @@ def test_video_file_source_loops(tmp_path):
     assert all(f is not None and f.shape == (48, 64, 3) for f in frames)
 
 
-def test_load_detector_custom_template_and_class_path():
-    with pytest.raises(NotImplementedError):
-        load_detector("custom")
+def test_load_detector_custom_template_and_class_path(tmp_path):
+    with pytest.raises(FileNotFoundError):  # the trained model, with weights that do not exist
+        load_detector("custom", options={"model_path": str(tmp_path / "missing.pt")})
     detector = load_detector("custom", class_path="vision.detector:MockDetector")
     assert isinstance(detector, MockDetector)
     with pytest.raises(ValueError):

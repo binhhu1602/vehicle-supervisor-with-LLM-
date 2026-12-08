@@ -92,10 +92,11 @@ def test_camera_preview_snapshot_and_observation(client, admin):
     assert stopped["preview_running"] is False
 
 
-def test_custom_detector_not_implemented_is_reported(client, admin):
-    camera = make_camera(client, admin, detector="custom")
+def test_custom_detector_start_failure_is_reported(client, admin):
+    camera = make_camera(client, admin, detector="custom", detector_options={"model_path": "models/missing.pt"})
     response = client.post(f"/api/cameras/{camera['id']}/preview/start", headers=admin)
-    assert response.status_code == 400 and response.json()["error"]["code"] == "DETECTOR_NOT_IMPLEMENTED"
+    assert response.status_code == 400 and response.json()["error"]["code"] == "CAMERA_START_FAILED"
+    assert "missing.pt" in response.json()["error"]["message"]
 
 
 def test_run_with_camera_observation(client, admin, ws_validator):

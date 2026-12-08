@@ -5,6 +5,7 @@ services:
       context: .
       args:
         INSTALL_SUMO: "${INSTALL_SUMO:-false}"
+        INSTALL_MODEL: "${INSTALL_MODEL:-false}"
     ports:
       - "8000:8000"
     env_file:
@@ -15,7 +16,7 @@ services:
     volumes:
       - smartlight-data:/data
       # your trained detector weights (see vision/custom_detector.py):
-      # - ./models:/app/models:ro
+      # - ./models:/app/models:ro   (build with INSTALL_MODEL=true)
       # video files for video_file cameras:
       # - ./data/videos:/app/data/videos:ro
     restart: unless-stopped

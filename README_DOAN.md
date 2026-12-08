@@ -8,7 +8,6 @@
 > README gốc ([README.md](README.md)) mô tả lõi nghiên cứu LA-Light: không sửa file đó.
 
 **Trạng thái (06/12/2026):** hệ thống đã chạy được đầy đủ, gồm backend, frontend, camera, LLM, SUMO thật và tài liệu. Còn lại:
-- **T30:** gắn model nhận diện xe của nhóm vào [vision/custom_detector.py](vision/custom_detector.py) (xem mục 6).
 - **T46:** thực nghiệm với LLM thật (tùy chọn).
 
 Chi tiết ở [project_docs/handoff/](project_docs/handoff/).
@@ -401,7 +400,7 @@ Trạng thái chi tiết ở [project_docs/handoff/](project_docs/handoff/).
 | T24 | A3 | Cấu hình LLM (mã hóa key), kiểm tra kết nối, API kịch bản và sự kiện | Xong |
 | T25 | A4 | Trang Lần chạy, Chi tiết và phát lại, Cấu hình LLM, Người dùng, Kịch bản | Xong |
 | T26 | A4 | Ép pha, cảnh báo | Xong |
-| **T30** | **A2 (nhóm)** | **Gắn model nhận diện xe đã train vào `vision/custom_detector.py`** | **Còn lại** |
+| T30 | A2 (nhóm) | Gắn model nhận diện xe đã train vào `vision/custom_detector.py` | Xong |
 | T31 | A2 | Nguồn video, RTSP, SUMO; CameraPipeline | Xong |
 | T32 | A2 | Ước lượng `occupancy_est` | Xong |
 | T33 | A1 | Đưa camera vào LLM (`camera`, `fused`, tool mới) | Xong |
