@@ -114,6 +114,46 @@ def test_video_file_source_loops(tmp_path):
     assert all(f is not None and f.shape == (48, 64, 3) for f in frames)
 
 
+def write_numbered_video(path: str, count: int, fps: float) -> None:
+    """Frame i is a flat image of brightness 4*i, so a read frame tells its own index."""
+    writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), fps, (32, 24))
+    for i in range(count):
+        writer.write(np.full((24, 32, 3), 4 * i, np.uint8))
+    writer.release()
+
+
+def frame_index(frame) -> int:
+    return round(float(frame.mean()) / 4)
+
+
+def test_video_file_source_plays_at_native_speed(tmp_path):
+    """A 30 fps file read 5 times a second must advance ~6 frames per read, not 1."""
+    path = str(tmp_path / "numbered.avi")
+    write_numbered_video(path, 60, 30)
+    now = [0.0]
+    source = VideoFileSource(path, clock=lambda: now[0])
+    indexes = []
+    for _ in range(12):
+        indexes.append(frame_index(source.read()))
+        now[0] += 0.2
+    source.close()
+    assert indexes[:5] == [0, 6, 12, 18, 24]
+    assert indexes[10] == 0 and indexes[11] == 6  # 2 s = 60 frames: wrapped around
+
+
+def test_video_file_source_resyncs_after_a_long_pause(tmp_path):
+    path = str(tmp_path / "numbered.avi")
+    write_numbered_video(path, 60, 30)
+    now = [0.0]
+    source = VideoFileSource(path, clock=lambda: now[0])
+    assert frame_index(source.read()) == 0
+    now[0] = 10.5  # e.g. the camera thread was stalled: 315 frames behind -> seek, not 315 grabs
+    assert frame_index(source.read()) == 315 % 60
+    now[0] = 10.6
+    assert frame_index(source.read()) == (315 + 3) % 60
+    source.close()
+
+
 def test_load_detector_custom_template_and_class_path(tmp_path):
     with pytest.raises(FileNotFoundError):  # the trained model, with weights that do not exist
         load_detector("custom", options={"model_path": str(tmp_path / "missing.pt")})

@@ -24,22 +24,56 @@ class FrameSource(Protocol):
 
 
 class VideoFileSource:
-    """Plays a video file in a loop at (roughly) its native speed."""
+    """Plays a video file in a loop at (roughly) its native speed.
 
-    def __init__(self, path: str, loop: bool = True) -> None:
+    The camera thread reads at its own target_fps (e.g. 5), usually far below the file's
+    (e.g. 30). Each read() therefore returns the frame that is due by the clock and skips
+    the ones in between, so traffic moves at real speed instead of 6x slower. Reads that
+    come faster than the file's fps still advance one frame each.
+    """
+
+    SEEK_AFTER = 2.0  # seconds behind: seek instead of grabbing frame by frame
+
+    def __init__(self, path: str, loop: bool = True, clock=time.monotonic) -> None:
         if not Path(path).exists():
             raise FileNotFoundError(f"Video not found: {path}")
-        self.path, self.loop = path, loop
+        self.path, self.loop, self.clock = path, loop, clock
         self.cap = cv2.VideoCapture(path)
         if not self.cap.isOpened():
             raise RuntimeError(f"Cannot open video: {path}")
+        fps = self.cap.get(cv2.CAP_PROP_FPS)
+        self.fps = fps if fps and 0 < fps <= 240 else 0.0  # 0: unknown -> plain sequential reads
+        self.frame_count = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        self._started: float | None = None
+        self._played = 0  # frames consumed since _started
 
     def read(self) -> np.ndarray | None:
-        ok, frame = self.cap.read()
+        now = self.clock()
+        if self._started is None:
+            self._started = now
+        due = int((now - self._started) * self.fps + 1e-6)  # index of the frame that should show now
+        behind = max(0, due - self._played) if self.fps else 0
+        if behind > self.SEEK_AFTER * self.fps and self.frame_count > 0:
+            position = int(self.cap.get(cv2.CAP_PROP_POS_FRAMES))
+            self.cap.set(cv2.CAP_PROP_POS_FRAMES, (position + behind) % self.frame_count)
+            self._played += behind
+            behind = 0
+        for _ in range(behind):
+            if not self._advance():
+                return None
+        if not self._advance():
+            return None
+        ok, frame = self.cap.retrieve()
+        return frame if ok else None
+
+    def _advance(self) -> bool:
+        ok = self.cap.grab()
         if not ok and self.loop:
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-            ok, frame = self.cap.read()
-        return frame if ok else None
+            ok = self.cap.grab()
+        if ok:
+            self._played += 1
+        return ok
 
     def close(self) -> None:
         self.cap.release()
