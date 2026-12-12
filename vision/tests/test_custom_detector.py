@@ -23,7 +23,7 @@ from vision.types import RoiConfig
 from .test_vision import OBS_SCHEMA
 
 SAMPLE = Path(__file__).parent / "data" / "vn_traffic_sample.jpg"
-VEHICLES = {"car", "motorcycle", "bus", "truck"}
+VEHICLES = {"car", "motorcycle", "bus", "truck", "emergency"}
 
 
 class _Arr:
@@ -153,7 +153,7 @@ def real_detector():
 
 
 @pytest.mark.model
-@pytest.mark.skipif(not HAVE_MODEL, reason="models/traffic_best.pt or ultralytics not installed")
+@pytest.mark.skipif(not HAVE_MODEL, reason="no weights in models/ or ultralytics not installed")
 def test_real_model_counts_vehicles_on_sample(real_detector):
     frame = cv2.imread(str(SAMPLE))
     assert frame is not None
@@ -168,7 +168,7 @@ def test_real_model_counts_vehicles_on_sample(real_detector):
 
 
 @pytest.mark.model
-@pytest.mark.skipif(not HAVE_MODEL, reason="models/traffic_best.pt or ultralytics not installed")
+@pytest.mark.skipif(not HAVE_MODEL, reason="no weights in models/ or ultralytics not installed")
 def test_real_model_feeds_lane_counter(real_detector):
     frame = cv2.imread(str(SAMPLE))
     # left half / right half of the road as two movements

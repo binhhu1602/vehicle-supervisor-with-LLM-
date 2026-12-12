@@ -1,16 +1,20 @@
-"""The team's trained vehicle detector (T30): YOLO11s fine-tuned on Vietnamese traffic cameras.
+"""The team's trained vehicle detector (T30).
 
-Model
------
-Trained in the sibling `camera-perception` project (`runs/vn_stage2`, config `train_vn_stage2.yaml`):
-4 classes `car, motorcycle, bus, truck`, trained at 640 px. On unseen test scenes: mAP50 0.764,
-mAP50-95 0.560; vehicles are rarely missed (1-4 % per class), the main error is confusing large
-vehicles (truck -> car/bus). So counts and lane occupancy are reliable, the class split less so.
+Models
+------
+Both trained in the sibling `camera-perception` project:
+- `models/yolo12m_street_v5.pt` (default when present): YOLO12m fine-tuned on Vietnamese street video
+  shot from footbridges, plus Open Images photos for bus/truck/emergency. 5 classes
+  `car, motorcycle, bus, truck, emergency`, trained at 960 px. On the held-out video IMG_9472
+  (hand-checked labels) at 960 px: F1 0.813, mAP50 0.866, ~17 ms per 1080p frame (RTX 5060 Ti).
+  Weakest class: truck (only 22 test boxes, F1 ~0.66).
+- `models/traffic_best.pt` (fallback): YOLO11s, 4 classes `car, motorcycle, bus, truck`, 640 px;
+  mAP50 0.764 on unseen traffic-camera scenes.
 
 Setup
 -----
 1. `pip install -r vision/requirements-model.txt` (PyTorch with CUDA first, see that file).
-2. Put the weights at `models/traffic_best.pt` (default), or set VISION_MODEL_PATH in .env,
+2. Put the weights in `models/` (see above), or set VISION_MODEL_PATH in .env,
    or `detector_options.model_path` on a camera. `models/` is git-ignored: never commit weights.
 3. Cameras page: detector "custom". Quick check: `python -m vision.check_detector image.jpg`.
 
@@ -21,8 +25,9 @@ detector_options (all optional, set per camera)
 - iou           NMS IoU threshold (0.5)
 - device        "cpu", 0, "cuda:0"...; default: GPU if available
 - half          FP16 on GPU (False)
-- track         ByteTrack ids across frames (False). Keep it off for counting: the counter works per
-                frame and ignores ids, while ByteTrack only reports a vehicle once it has been matched
+- track         ByteTrack ids across frames (False). Turned on by the pipeline when the camera has
+                count_lines (vision/line_counter.py needs ids); then use target_fps >= 10. For ROI
+                counts alone keep it off: ByteTrack only reports a vehicle once it has been matched
                 over several frames, so at a few fps it drops most of them (measured: 2-8 vs 12-37
                 vehicles per frame on the demo video)
 - max_box_frac  drop boxes larger than this fraction of the frame (0.35): on unseen scenes the
@@ -40,7 +45,8 @@ import numpy as np
 from vision.types import Detection
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "traffic_best.pt"
+MODEL_CANDIDATES = (REPO_ROOT / "models" / "yolo12m_street_v5.pt", REPO_ROOT / "models" / "traffic_best.pt")
+DEFAULT_MODEL_PATH = next((p for p in MODEL_CANDIDATES if p.exists()), MODEL_CANDIDATES[-1])
 DEFAULT_IMGSZ = 640
 
 # Source-dataset names -> the labels the rest of SmartLight counts (CameraObservation.classes).
@@ -56,6 +62,10 @@ LABEL_ALIASES = {
     "xe tai": "truck",
     "cars": "car",
     "xe hoi": "car",
+    "ambulance": "emergency",
+    "fire truck": "emergency",
+    "police car": "emergency",
+    "xe uu tien": "emergency",
 }
 
 
@@ -74,7 +84,7 @@ def resolve_model_path(model_path: str | Path | None) -> Path:
             path = REPO_ROOT / path
     if not path.exists():
         raise FileNotFoundError(
-            f"Detector weights not found: {path}. Copy the trained model to models/traffic_best.pt "
+            f"Detector weights not found: {path}. Copy the trained model to models/yolo12m_street_v5.pt "
             "or set VISION_MODEL_PATH (see vision/custom_detector.py)."
         )
     return path

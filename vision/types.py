@@ -55,3 +55,7 @@ class CameraConfig:
     confidence: float = 0.35
     anchor: Anchor = "bottom_center"  # which point of a box decides its ROI
     stale_seconds: float = 3.0  # no new frame for this long -> status "offline"
+    # Optional, see vision/line_counter.py and vision/stabilizer.py. When left empty they are read from
+    # detector_options["count_lines"] / detector_options["stabilize"], so they can be set from the Cameras page.
+    count_lines: dict[str, list[tuple[float, float]]] = field(default_factory=dict)  # movement -> 2 points, 0..1
+    stabilize: bool | str = False  # True: first frame is the reference; str: reference image the ROIs were drawn on
